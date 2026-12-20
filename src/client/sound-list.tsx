@@ -1,13 +1,4 @@
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
   IconButton,
   Input,
   PaginatedList,
@@ -18,7 +9,7 @@ import {
   SelectValue,
 } from "@sharkord/ui";
 import { Pencil, Play, Trash2 } from "lucide-react";
-import { useStoreSelector } from "@sharkord/plugin-sdk/client";
+import { useDialog, useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { memo, useMemo, useState } from "react";
 import {
   MAX_NAME_LENGTH,
@@ -65,8 +56,21 @@ const SoundRow = memo((props: TSoundRowProps) => {
     onPreview,
   } = props;
   const { error, run } = useErrorState();
+  const { confirm } = useDialog();
   // the name being typed, while renaming
   const [draftName, setDraftName] = useState<string>();
+
+  const deleteSound = () =>
+    run(async () => {
+      const isConfirmed = await confirm({
+        title: `Delete "${sound.name}"?`,
+        message: "It is removed for everyone and cannot be recovered.",
+        confirmLabel: "Delete",
+        variant: "danger",
+      });
+
+      if (isConfirmed) await onDelete(sound.id);
+    });
 
   const saveName = () =>
     run(async () => {
@@ -140,30 +144,13 @@ const SoundRow = memo((props: TSoundRowProps) => {
         onClick={() => run(() => onPreview(sound.id))}
       />
 
-      <AlertDialog>
-        <AlertDialogTrigger asChild>
-          <IconButton
-            icon={Trash2}
-            size="sm"
-            variant="destructive"
-            title="Delete"
-          />
-        </AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete "{sound.name}"?</AlertDialogTitle>
-            <AlertDialogDescription>
-              It is removed for everyone and cannot be recovered.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => run(() => onDelete(sound.id))}>
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <IconButton
+        icon={Trash2}
+        size="sm"
+        variant="destructive"
+        title="Delete"
+        onClick={deleteSound}
+      />
     </Row>
   );
 });

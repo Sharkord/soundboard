@@ -1,6 +1,11 @@
 /** shared so the form and the server agree on what fits */
 const MAX_NAME_LENGTH = 32;
 
+/** the plugin permission that gates uploads, checked by the server and the UI */
+const UPLOAD_PERMISSION = "upload_sounds";
+/** the plugin permission for managing everyone's sounds and the categories */
+const MANAGE_PERMISSION = "manage_sounds";
+
 type TCategory = {
   id: string;
   name: string;
@@ -25,11 +30,6 @@ type TSoundChanges = {
 type TSoundboard = {
   sounds: TSound[];
   categories: TCategory[];
-  maxDurationMs: number;
-  /** of the encoded file, so only known once a clip is trimmed and encoded */
-  maxBytes: number;
-  /** bring uploads to a common loudness before they are encoded */
-  normalizeLoudness: boolean;
 };
 
 type TSharkord = {
@@ -89,6 +89,14 @@ type TSharkord = {
       }
     // the list can outgrow a push, so clients fetch it again instead
     | { type: "changed" };
+  /** registered with `public: true`, raw as admins typed them */
+  settings: {
+    maxDurationSeconds: number;
+    /** of the encoded file, so only known once a clip is trimmed and encoded */
+    maxFileSizeKb: number;
+    /** bring uploads to a common loudness before they are encoded */
+    normalizeLoudness: boolean;
+  };
   userData: {
     favorites?: string[];
     /** the sounds this user played last, newest first */
@@ -101,5 +109,5 @@ type TSharkord = {
   };
 };
 
-export { MAX_NAME_LENGTH };
+export { MANAGE_PERMISSION, MAX_NAME_LENGTH, UPLOAD_PERMISSION };
 export type { TCategory, TSharkord, TSound, TSoundChanges, TSoundboard };

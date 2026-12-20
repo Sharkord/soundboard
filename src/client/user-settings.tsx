@@ -1,7 +1,8 @@
 import { SettingsSection } from "@sharkord/ui";
-import { useStoreSelector } from "@sharkord/plugin-sdk/client";
+import { usePermission, useStoreSelector } from "@sharkord/plugin-sdk/client";
 import { memo, useCallback, useMemo } from "react";
-import type { TSoundChanges } from "../contract";
+import { MANAGE_PERMISSION, type TSoundChanges } from "../contract";
+import { ManageSounds } from "./manage-sounds";
 import { SoundList } from "./sound-list";
 import { callAction, useCanUpload, useSoundboard } from "./store";
 import { Stack } from "./ui";
@@ -10,6 +11,7 @@ import { VolumeControl } from "./volume-control";
 
 const UserSettings = memo(() => {
   const canUpload = useCanUpload();
+  const canManage = usePermission(MANAGE_PERMISSION);
   const ownUserId = useStoreSelector((state) => state.ownUserId);
   const { sounds, categories } = useSoundboard();
 
@@ -52,6 +54,8 @@ const UserSettings = memo(() => {
           emptyText="You have not uploaded any sounds."
         />
       </SettingsSection>
+
+      {canManage && <ManageSounds />}
     </Stack>
   );
 });

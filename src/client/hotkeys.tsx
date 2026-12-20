@@ -15,6 +15,7 @@ import { Keyboard } from "lucide-react";
 import { memo } from "react";
 import type { TSound } from "../contract";
 import { requestPlay } from "./cooldown";
+import { useToastError } from "./store";
 import { MutedText, Stack } from "./ui";
 
 // a sound's id never changes, so neither does its hotkey, renames included
@@ -28,11 +29,11 @@ const useHotkeysEnabled = () =>
   useStoreSelector((state) => state.hotkeysEnabled);
 
 const SoundHotkey = memo(({ sound }: { sound: TSound }) => {
+  const toastError = useToastError();
+
   useHotkey(
     { id: getHotkeyId(sound.id), label: `Play "${sound.name}"` },
-    // nowhere to show an error from a key press: the cooldown already
-    // keeps it from firing when the server would refuse
-    () => requestPlay(sound.id).catch(() => {}),
+    () => toastError(() => requestPlay(sound.id)),
   );
 
   return null;

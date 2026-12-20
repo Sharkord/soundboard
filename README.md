@@ -9,9 +9,10 @@ Short sounds for everyone in a voice channel.
 ## Development
 
 ```bash
-bun install
-bun run build
+bun run setup   # clones and links the SDK and builder, run again to update them
+bun dev         # rebuilds on every save and installs into your server
 bun test
 ```
 
-Set `SHARKORD_PLUGINS_PATH` in `.env` and the build is copied into your server.
+Set `SHARKORD_PLUGINS_PATH` in `.env` first. `bun run build` makes the release
+build and `bun run publish` releases it.

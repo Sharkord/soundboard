@@ -9,8 +9,15 @@ import {
   type TSharkord,
   type TSound,
   type TSoundChanges,
+  MANAGE_PERMISSION,
+  UPLOAD_PERMISSION,
 } from "../contract";
-import { getErrorMessage } from "../helpers";
+import {
+  getErrorMessage,
+  toLimit,
+  toMaxBytes,
+  toMaxDurationMs,
+} from "../helpers";
 import { getOggOpusDurationMs } from "../ogg";
 
 // a shortcode, not the 🔊 character: the client draws a reaction by looking
@@ -19,8 +26,9 @@ const PLAYER_REACTION_EMOJI = "loud_sound";
 
 const PLAY_COUNTS_SAVE_DELAY_MS = 10_000;
 
-// set by onLoad, for onUnload, which runs without its closure
-let flushPlayCounts: (() => Promise<void>) | undefined;
+// started on ctx.signal, which aborts just before onUnload runs without the
+// load's closure: onUnload waits for it, so a reload reads the saved counts
+let finalPlayCountsWrite: Promise<void> | undefined;
 
 /** The name to store, or throws why it is not one. */
 const validateName = (name: unknown): string => {
@@ -66,6 +74,7 @@ const onLoad = async (ctx: PluginContext<TSharkord>) => {
       description: "The longest sound anyone can upload.",
       type: "number",
       defaultValue: 10,
+      public: true,
     },
     {
       key: "maxFileSizeKb",
@@ -74,6 +83,7 @@ const onLoad = async (ctx: PluginContext<TSharkord>) => {
         "The largest sound anyone can upload. Sounds are stored as Opus, about 10KB per second in mono and 13KB in stereo.",
       type: "number",
       defaultValue: 256,
+      public: true,
     },
     {
       key: "maxSoundsPerUser",
@@ -105,6 +115,7 @@ const onLoad = async (ctx: PluginContext<TSharkord>) => {
         "Bring every uploaded sound to about the same loudness, so none is drowned out or deafening next to the others. Applies to new uploads only.",
       type: "boolean",
       defaultValue: true,
+      public: true,
     },
     {
       key: "playerIndicator",
@@ -166,21 +177,24 @@ const onLoad = async (ctx: PluginContext<TSharkord>) => {
     playCountsTimer ??= setTimeout(writePlayCounts, PLAY_COUNTS_SAVE_DELAY_MS);
   };
 
-  flushPlayCounts = () =>
-    playCountsTimer ? writePlayCounts() : playCountsWrite;
+  ctx.signal.addEventListener("abort", () => {
+    finalPlayCountsWrite = playCountsTimer
+      ? writePlayCounts()
+      : playCountsWrite;
+  });
 
-  // admins type these in, so a negative or empty one counts as 0
   const getLimit = (
     key:
       | "maxDurationSeconds"
       | "maxFileSizeKb"
       | "maxSoundsPerUser"
       | "cooldownSeconds",
-  ) => Math.max(0, settings.get(key) || 0);
+  ) => toLimit(settings.get(key));
 
-  const getMaxBytes = () => getLimit("maxFileSizeKb") * 1024;
+  const getMaxBytes = () => toMaxBytes(settings.get("maxFileSizeKb"));
 
-  const getMaxDurationMs = () => getLimit("maxDurationSeconds") * 1000;
+  const getMaxDurationMs = () =>
+    toMaxDurationMs(settings.get("maxDurationSeconds"));
 
   // ids come from the client, so they are only ever looked up, never joined
   // into a path: the stored sound's own id is
@@ -278,6 +292,22 @@ const onLoad = async (ctx: PluginContext<TSharkord>) => {
     await fs.rm(getSoundPath(sound), { force: true });
   };
 
+  ctx.permissions.register([
+    {
+      key: UPLOAD_PERMISSION,
+      name: "Upload sounds",
+      description:
+        "Add sounds to the soundboard. Uploading also needs Sharkord's own upload files permission.",
+      defaultAccess: "everyone",
+    },
+    {
+      key: MANAGE_PERMISSION,
+      name: "Manage sounds",
+      description:
+        "Rename, recategorize and delete anyone's sounds, manage categories and see play counts, from the Soundboard tab of user settings.",
+    },
+  ]);
+
   ctx.ui.enable();
 
   ctx.http.post(
@@ -341,7 +371,10 @@ const onLoad = async (ctx: PluginContext<TSharkord>) => {
 
       sendJson(res, 201, sound);
     },
-    { requires: Permission.UPLOAD_FILES },
+    {
+      requiresPermission: UPLOAD_PERMISSION,
+      requiresNativePermission: Permission.UPLOAD_FILES,
+    },
   );
 
   ctx.http.get(
@@ -367,13 +400,7 @@ const onLoad = async (ctx: PluginContext<TSharkord>) => {
 
   ctx.actions.register({
     name: "getSoundboard",
-    executes: async () => ({
-      sounds,
-      categories,
-      maxDurationMs: getMaxDurationMs(),
-      maxBytes: getMaxBytes(),
-      normalizeLoudness: settings.get("normalizeLoudness"),
-    }),
+    executes: async () => ({ sounds, categories }),
   });
 
   ctx.actions.register({
@@ -432,7 +459,7 @@ const onLoad = async (ctx: PluginContext<TSharkord>) => {
   ctx.actions.register({
     name: "getPlayCounts",
     description: "How many times each sound was played, by anyone.",
-    requires: Permission.MANAGE_PLUGINS,
+    requiresPermission: MANAGE_PERMISSION,
     executes: async () => playCounts,
   });
 
@@ -446,7 +473,7 @@ const onLoad = async (ctx: PluginContext<TSharkord>) => {
   ctx.actions.register({
     name: "deleteAnySound",
     description: "Deletes any sound, whoever uploaded it.",
-    requires: Permission.MANAGE_PLUGINS,
+    requiresPermission: MANAGE_PERMISSION,
     executes: async (invoker, { soundId }) => {
       const sound = getSound(soundId);
 
@@ -466,7 +493,7 @@ const onLoad = async (ctx: PluginContext<TSharkord>) => {
   ctx.actions.register({
     name: "updateAnySound",
     description: "Renames or recategorizes any sound, whoever uploaded it.",
-    requires: Permission.MANAGE_PLUGINS,
+    requiresPermission: MANAGE_PERMISSION,
     executes: async (invoker, { soundId, changes }) =>
       updateSound(getSound(soundId), changes ?? {}),
   });
@@ -474,7 +501,7 @@ const onLoad = async (ctx: PluginContext<TSharkord>) => {
   ctx.actions.register({
     name: "createCategory",
     description: "Adds a category to group sounds under.",
-    requires: Permission.MANAGE_PLUGINS,
+    requiresPermission: MANAGE_PERMISSION,
     executes: async (invoker, { name }) => {
       const category: TCategory = {
         id: randomUUID(),
@@ -491,7 +518,7 @@ const onLoad = async (ctx: PluginContext<TSharkord>) => {
 
   ctx.actions.register({
     name: "renameCategory",
-    requires: Permission.MANAGE_PLUGINS,
+    requiresPermission: MANAGE_PERMISSION,
     executes: async (invoker, { categoryId, name }) => {
       getCategory(categoryId).name = validateName(name);
 
@@ -502,7 +529,7 @@ const onLoad = async (ctx: PluginContext<TSharkord>) => {
   ctx.actions.register({
     name: "deleteCategory",
     description: "Deletes a category. Its sounds are kept, in no category.",
-    requires: Permission.MANAGE_PLUGINS,
+    requiresPermission: MANAGE_PERMISSION,
     executes: async (invoker, { categoryId }) => {
       const category = getCategory(categoryId);
 
@@ -518,8 +545,8 @@ const onLoad = async (ctx: PluginContext<TSharkord>) => {
 };
 
 const onUnload = async () => {
-  await flushPlayCounts?.();
-  flushPlayCounts = undefined;
+  await finalPlayCountsWrite;
+  finalPlayCountsWrite = undefined;
 };
 
 export { onLoad, onUnload };

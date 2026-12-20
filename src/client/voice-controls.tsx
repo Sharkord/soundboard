@@ -1,8 +1,4 @@
-import {
-  usePush,
-  useStoreSelector,
-  useUserData,
-} from "@sharkord/plugin-sdk/client";
+import { useUserData } from "@sharkord/plugin-sdk/client";
 import {
   Button,
   Dialog,
@@ -23,18 +19,18 @@ import {
   PictureInPicture2,
   Plus,
 } from "lucide-react";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import type { TSharkord, TSound } from "../contract";
 import { groupSounds } from "../groups";
 import {
   formatDuration,
   useCanUpload,
-  useErrorState,
   usePlaybackOptions,
   useSoundboard,
   useStableCallback,
+  useToastError,
 } from "./store";
-import { ErrorText, MutedText, Row, Stack } from "./ui";
+import { MutedText, Row, Stack } from "./ui";
 import { playSound } from "./audio";
 import { CooldownBar, requestPlay, useCooldown } from "./cooldown";
 import {
@@ -42,7 +38,7 @@ import {
   openDetachedWindow,
   useDetachedWindowLifecycle,
 } from "./detached-window";
-import { clearPlaying, setPlaying, useIsSoundPlaying } from "./player-badge";
+import { useIsSoundPlaying } from "./player-badge";
 import { SoundHotkeyButton, SoundHotkeyLabel, SoundHotkeys } from "./hotkeys";
 import { UploadForm } from "./upload-form";
 import { VolumeControl } from "./volume-control";
@@ -58,8 +54,6 @@ const DETACHED_WINDOW_SIZE = { width: 560, height: 720 };
 const UPLOAD_DIALOG_MAX_WIDTH = "min(720px, calc(100% - 2rem))";
 // two rows of the grid
 const MAX_RECENT = GRID_COLUMNS * 2;
-// plays in a burst save the recent list once, not once per play
-const RECENT_SAVE_DELAY_MS = 2000;
 const NO_IDS: string[] = [];
 
 type TSoundCardProps = {
@@ -203,7 +197,8 @@ const SoundPicker = memo((props: TSoundPickerProps) => {
   const { data, save } = useUserData<TSharkord>();
   const { sounds, categories } = useSoundboard();
   const cooldown = useCooldown();
-  const { error, run } = useErrorState();
+  // the popover has no room for an error, and the window none the user sees
+  const run = useToastError();
   const playbackOptions = usePlaybackOptions();
   const [search, setSearch] = useState("");
 
@@ -351,98 +346,19 @@ const SoundPicker = memo((props: TSoundPickerProps) => {
         </MutedText>
       )}
 
-      <ErrorText error={error} />
-
       <VolumeControl />
     </Stack>
   );
 });
 
-// what is playing in the voice channel, as opposed to previews
-const channelSources = new Set<AudioBufferSourceNode>();
-
-const VoiceControls = memo(({ channelId }: { channelId: number }) => {
+const VoiceControls = memo(() => {
   const { sounds } = useSoundboard();
   const canUpload = useCanUpload();
-  const playbackOptions = usePlaybackOptions();
-  const deafened = useStoreSelector((state) => state.ownVoiceState.soundMuted);
-  const ownUserId = useStoreSelector((state) => state.ownUserId);
-  const { data, save } = useUserData<TSharkord>();
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   // lives outside the popover, which unmounts its content when it closes
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   // rendered here too, so leaving voice closes the window with the rest
   const [detachedWindow, setDetachedWindow] = useState<Window>();
-
-  // the recent list waiting to be saved, newest first
-  const pendingRecent = useRef<string[]>(undefined);
-  const recentTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  const flushRecent = useStableCallback(() => {
-    clearTimeout(recentTimer.current);
-
-    if (!pendingRecent.current) return;
-
-    save({ ...data, recent: pendingRecent.current }).catch(() => {});
-    pendingRecent.current = undefined;
-  });
-
-  const recordRecent = (soundId: string) => {
-    const recent = pendingRecent.current ?? data.recent ?? NO_IDS;
-
-    pendingRecent.current = [
-      soundId,
-      ...recent.filter((id) => id !== soundId),
-    ].slice(0, MAX_RECENT);
-
-    clearTimeout(recentTimer.current);
-    recentTimer.current = setTimeout(flushRecent, RECENT_SAVE_DELAY_MS);
-  };
-
-  // what is waiting is saved on leaving voice, not lost
-  useEffect(() => flushRecent, [flushRecent]);
-
-  // mounted for as long as the user is in voice, so this hears every sound
-  // played in their channel, whether the popover is open or not
-  usePush<TSharkord>(async (push) => {
-    if (push.type !== "play") return;
-
-    // tracked even while deafened: it says who played, not what you hear
-    setPlaying(
-      push.userId,
-      {
-        soundId: push.soundId,
-        soundName: push.soundName,
-        showBadge: push.showBadge,
-      },
-      push.durationMs,
-    );
-
-    // heard here, so popover, detached window and hotkeys all count
-    if (push.userId === ownUserId) recordRecent(push.soundId);
-
-    if (deafened) return;
-
-    const source = await playSound(push.soundId, playbackOptions).catch(
-      () => undefined,
-    );
-
-    if (!source) return;
-
-    channelSources.add(source);
-    source.onended = () => channelSources.delete(source);
-  });
-
-  // the channel's sounds stop with it: on leaving voice, which unmounts this,
-  // and on moving straight to another channel
-  useEffect(
-    () => () => {
-      channelSources.forEach((source) => source.stop());
-      channelSources.clear();
-      clearPlaying();
-    },
-    [channelId],
-  );
 
   // stable, so the picker is not rendered again with every play
   const openUpload = useStableCallback(() => {
@@ -515,4 +431,4 @@ const VoiceControls = memo(({ channelId }: { channelId: number }) => {
   );
 });
 
-export { VoiceControls };
+export { MAX_RECENT, NO_IDS, VoiceControls };

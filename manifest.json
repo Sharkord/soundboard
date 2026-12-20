@@ -5,6 +5,6 @@
   "description": "Play short sounds for everyone in your voice channel.",
   "homepage": "https://github.com/Sharkord/soundboard",
   "logo": "https://i.imgur.com/ZMReNVa.png",
-  "sdkVersion": 2,
-  "version": "0.0.5"
+  "sdkVersion": 3,
+  "version": "0.0.6"
 }

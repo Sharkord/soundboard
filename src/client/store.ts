@@ -1,8 +1,10 @@
 import {
   createCallAction,
-  usePlaybackDeviceId,
+  usePermission,
   usePush,
+  useToast,
   useUserData,
+  useVoiceDevices,
 } from "@sharkord/plugin-sdk/client";
 import {
   useCallback,
@@ -12,7 +14,11 @@ import {
   useSyncExternalStore,
 } from "react";
 import { getErrorMessage } from "../helpers";
-import type { TSharkord, TSoundboard } from "../contract";
+import {
+  UPLOAD_PERMISSION,
+  type TSharkord,
+  type TSoundboard,
+} from "../contract";
 
 const PLUGIN_ID = "soundboard";
 const DEFAULT_VOLUME = 0.5;
@@ -35,6 +41,19 @@ const useErrorState = () => {
   }, []);
 
   return { error, setError, run };
+};
+
+/** Runs a call and shows its failure as a toast, for UI with no room for it. */
+const useToastError = () => {
+  const toast = useToast();
+
+  return useCallback(
+    (call: () => Promise<unknown>) =>
+      call().catch((error) => {
+        toast.error(getErrorMessage(error));
+      }),
+    [toast],
+  );
 };
 
 /**
@@ -70,9 +89,6 @@ const reuseUnchanged = <T extends { id: string }>(previous: T[], next: T[]) => {
 let soundboard: TSoundboard = {
   sounds: [],
   categories: [],
-  maxDurationMs: 0,
-  maxBytes: 0,
-  normalizeLoudness: true,
 };
 const soundboardListeners = new Set<() => void>();
 // nobody hears `changed` while nothing is mounted, so the copy may be old
@@ -169,21 +185,14 @@ const useStableCallback = <TArgs extends unknown[], TResult>(
   return useCallback((...args: TArgs) => ref.current(...args), []);
 };
 
-// the SDK wraps the capability check for actions and commands, not for
-// routes, so this goes to the store's hook directly. Named the way the server
-// keys routes: method and path.
-const useCanUpload = () =>
-  window.__SHARKORD_STORE__.hooks.useCanUse(
-    "http_route" as Parameters<
-      typeof window.__SHARKORD_STORE__.hooks.useCanUse
-    >[0],
-    "POST /sounds",
-  );
+// UX only: the server also requires Sharkord's upload files permission,
+// which this does not see
+const useCanUpload = () => usePermission(UPLOAD_PERMISSION);
 
 /** How this user hears sounds: their volume, on their output device. */
 const usePlaybackOptions = () => {
   const { data } = useUserData<TSharkord>();
-  const deviceId = usePlaybackDeviceId();
+  const { playbackId: deviceId } = useVoiceDevices();
   const { muted, volume = DEFAULT_VOLUME } = data;
 
   return { volume: muted ? 0 : volume, deviceId };
@@ -199,4 +208,5 @@ export {
   usePlaybackOptions,
   useSoundboard,
   useStableCallback,
+  useToastError,
 };

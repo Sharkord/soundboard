@@ -1,4 +1,4 @@
-import { actions } from "@sharkord/plugin-sdk/client";
+import { actions, useSettings } from "@sharkord/plugin-sdk/client";
 import {
   Button,
   IconButton,
@@ -16,7 +16,8 @@ import {
   X,
 } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MAX_NAME_LENGTH } from "../contract";
+import { MAX_NAME_LENGTH, type TSharkord } from "../contract";
+import { toMaxBytes, toMaxDurationMs } from "../helpers";
 import { MAX_CHANNELS } from "../ogg";
 import { getNormalizationGain } from "../loudness";
 import { getWaveformColumns } from "../waveform";
@@ -214,12 +215,11 @@ type TDraft = {
 };
 
 const UploadForm = memo(({ onUploaded }: { onUploaded?: () => void }) => {
-  const {
-    maxDurationMs: maxMs,
-    maxBytes,
-    normalizeLoudness,
-    categories,
-  } = useSoundboard();
+  const { categories } = useSoundboard();
+  const settings = useSettings<TSharkord>();
+  const maxMs = toMaxDurationMs(settings.maxDurationSeconds);
+  const maxBytes = toMaxBytes(settings.maxFileSizeKb);
+  const { normalizeLoudness } = settings;
   const { error, setError, run } = useErrorState();
   const playbackOptions = usePlaybackOptions();
   // one per picked file not uploaded yet, each trimmed and named on its own

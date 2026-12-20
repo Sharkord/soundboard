@@ -1,11 +1,13 @@
 {
   "name": "soundboard",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "module": "src/server/index.ts",
   "type": "module",
   "scripts": {
-    "build": "bun build.ts",
-    "publish": "bun publish.ts"
+    "dev": "sharkord-plugin dev",
+    "build": "sharkord-plugin build",
+    "publish": "sharkord-plugin publish",
+    "setup": "bun scripts/setup.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",

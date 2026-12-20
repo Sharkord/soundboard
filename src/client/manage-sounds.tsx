@@ -5,9 +5,10 @@ import type { TSharkord, TSoundChanges } from "../contract";
 import { CategoryManager } from "./categories";
 import { SoundList } from "./sound-list";
 import { callAction, useSoundboard } from "./store";
-import { MutedText, Stack } from "./ui";
+import { MutedText } from "./ui";
 
-const AdminTab = memo(() => {
+/** Everyone's sounds and the categories, for holders of the manage permission. */
+const ManageSounds = memo(() => {
   const { sounds, categories } = useSoundboard();
   const [playCounts, setPlayCounts] = useState<Record<string, number>>({});
 
@@ -19,7 +20,7 @@ const AdminTab = memo(() => {
 
   useEffect(refreshPlayCounts, [refreshPlayCounts]);
 
-  // ponytail: counts are as of opening the tab (or the last sound change);
+  // ponytail: counts are as of opening the settings (or the last sound change);
   // push plays to admins too if they need to watch them tick live
   usePush<TSharkord>((push) => {
     if (push.type === "changed") refreshPlayCounts();
@@ -37,12 +38,12 @@ const AdminTab = memo(() => {
   );
 
   return (
-    <Stack gap={24} style={{ padding: 16 }}>
+    <>
       <SettingsSection title="Categories">
         <CategoryManager categories={categories} />
       </SettingsSection>
 
-      <SettingsSection title="Sounds">
+      <SettingsSection title="All sounds">
         <MutedText>{sounds.length} sound(s) uploaded on this server.</MutedText>
 
         <SoundList
@@ -56,8 +57,8 @@ const AdminTab = memo(() => {
           emptyText="Nobody has uploaded a sound yet."
         />
       </SettingsSection>
-    </Stack>
+    </>
   );
 });
 
-export { AdminTab };
+export { ManageSounds };

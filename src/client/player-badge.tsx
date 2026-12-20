@@ -8,7 +8,7 @@ type TPlaying = {
   showBadge: boolean;
 };
 
-// who is playing what in the user's voice channel. Fed once by VoiceControls,
+// who is playing what in the user's voice channel. Fed once by Background,
 // which hears every play, and read by every card, sidebar row and sound card:
 // one push listener for the channel instead of one per reader
 const playing = new Map<number, TPlaying>();
